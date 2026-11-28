@@ -11,6 +11,7 @@
 // Whatever produces the draft, the legal rule checks decide what is saved.
 import { claudeParser } from "./claude-reader.ts";
 import { parseNote, type Draft, type ParseContext, type ParseResult } from "./parser.ts";
+import { forSpeech, sentences } from "./voice.ts";
 
 export interface NoteParser {
   name: string;
@@ -37,8 +38,11 @@ export interface SpeechInput {
 export interface SpeechOutput {
   name: string;
   available(): boolean;
-  speak(text: string): void;
+  /** Reads the text aloud; calls `onEnd` once it has finished (not when it was stopped). */
+  speak(text: string, onEnd?: () => void): void;
   stop(): void;
+  /** Called on a tap: some phones only allow speech that a tap has unlocked. */
+  prepare?(): void;
 }
 
 // ---------- built-in defaults ----------
@@ -108,29 +112,88 @@ export const browserSpeechInput: SpeechInput = {
   },
 };
 
+// Each reply gets a number; stopping or a newer reply makes the older one's onEnd a no-op.
+let speechRun = 0;
+let unlocked = false;
+// Kept here so the browser does not drop an utterance (and its end event) while it plays.
+let playing: SpeechSynthesisUtterance[] = [];
+
+function englishVoice(): SpeechSynthesisVoice | undefined {
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices.find((v) => v.lang === "en-GB" && v.localService) ??
+    voices.find((v) => v.lang === "en-GB") ??
+    voices.find((v) => v.lang.startsWith("en") && v.localService) ??
+    voices.find((v) => v.lang.startsWith("en"))
+  );
+}
+
 export const browserSpeechOutput: SpeechOutput = {
   name: "Browser speech synthesis",
   available: () => "speechSynthesis" in window,
-  speak(text) {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB";
-    u.rate = 1;
-    window.speechSynthesis.speak(u);
+  speak(text, onEnd) {
+    if (!("speechSynthesis" in window)) {
+      onEnd?.();
+      return;
+    }
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const run = ++speechRun;
+    let finished = false;
+    const finish = () => {
+      if (finished || run !== speechRun) return;
+      finished = true;
+      playing = [];
+      onEnd?.();
+    };
+    // Short pieces: some browsers cut off a long utterance and never report its end.
+    const parts = sentences(forSpeech(text));
+    const voice = englishVoice();
+    playing = parts.map((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = voice?.lang ?? "en-GB";
+      if (voice) u.voice = voice;
+      u.rate = 1;
+      if (i === parts.length - 1) {
+        u.onend = finish;
+        u.onerror = finish;
+      }
+      return u;
+    });
+    for (const u of playing) synth.speak(u);
+    if (playing.length === 0) {
+      finish();
+      return;
+    }
+    // In case the end event never comes: finish once the browser has gone quiet.
+    const watch = window.setInterval(() => {
+      if (finished || run !== speechRun) window.clearInterval(watch);
+      else if (!synth.speaking && !synth.pending) {
+        window.clearInterval(watch);
+        finish();
+      }
+    }, 400);
   },
   stop() {
+    speechRun += 1;
+    playing = [];
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  },
+  prepare() {
+    if (unlocked || !("speechSynthesis" in window)) return;
+    unlocked = true;
+    const silent = new SpeechSynthesisUtterance(" ");
+    silent.volume = 0;
+    window.speechSynthesis.speak(silent);
   },
 };
 
 // ---------- registry ----------
 
-const active: { parser: NoteParser; input: SpeechInput; output: SpeechOutput } = {
-  parser: claudeParser,
-  input: browserSpeechInput,
-  output: browserSpeechOutput,
-};
+type Active = { parser: NoteParser; input: SpeechInput; output: SpeechOutput };
+
+// Replaced, never changed in place: the assistant only re-renders when this object is new.
+let active: Active = { parser: claudeParser, input: browserSpeechInput, output: browserSpeechOutput };
 const listeners = new Set<() => void>();
 
 export const adapters = () => active;
@@ -138,19 +201,17 @@ export function onAdaptersChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
-function changed() {
+function change(next: Partial<Active>) {
+  active = { ...active, ...next };
   for (const fn of listeners) fn();
 }
 
 export function setNoteParser(p: NoteParser | null): void {
-  active.parser = p ?? claudeParser;
-  changed();
+  change({ parser: p ?? claudeParser });
 }
 export function setSpeechInput(s: SpeechInput | null): void {
-  active.input = s ?? browserSpeechInput;
-  changed();
+  change({ input: s ?? browserSpeechInput });
 }
 export function setSpeechOutput(s: SpeechOutput | null): void {
-  active.output = s ?? browserSpeechOutput;
-  changed();
+  change({ output: s ?? browserSpeechOutput });
 }

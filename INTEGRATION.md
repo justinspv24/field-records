@@ -67,7 +67,10 @@ const result = farmApp.submitEntry({
 The dashboard has an Assistant drawer (buttons bottom right) that takes three kinds of input:
 
 - **Chat:** the farmer types a note ("20 m³ dairy slurry on Church Lane on 15 April").
-- **Voice:** the farmer taps the microphone and says it; replies are read aloud.
+- **Voice:** a spoken conversation. The farmer taps the microphone and says it; the reply is
+  read aloud, and when the assistant has asked something (which field, which day, "Save it?")
+  it listens for the answer by itself. In voice mode it asks for the day rather than taking
+  today when none was said.
 - **Camera:** the farmer photographs a bill, delivery note or handwritten record.
 
 What reads them today:
@@ -111,8 +114,9 @@ farmApp.setSpeechInput({
   listen({ onPartial, onFinal, onError, onEnd }) { /* ... */ return () => {}; },
 });
 
-// Voice model, text-to-speech.
-farmApp.setSpeechOutput({ name: "Team voice", available: () => true, speak(text) {}, stop() {} });
+// Voice model, text-to-speech. Call onEnd when the reply has been said (not when stopped):
+// that is when the assistant starts listening for the answer.
+farmApp.setSpeechOutput({ name: "Team voice", available: () => true, speak(text, onEnd) {}, stop() {} });
 
 // Back to the defaults (Claude for notes, the browser for speech):
 farmApp.setNoteParser(null); farmApp.setSpeechInput(null); farmApp.setSpeechOutput(null);

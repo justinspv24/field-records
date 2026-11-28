@@ -9,6 +9,8 @@ import { addPlan, preview, submitEntry, today, useStore } from "../state/store.t
 import { Verdict } from "./Verdict.tsx";
 
 type Mode = "chat" | "voice";
+/** Where a spoken conversation stands. */
+type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 
 interface Proposal {
   entry: Entry;
@@ -27,6 +29,13 @@ interface Message {
   image?: string;
 }
 
+interface SayOptions {
+  /** Read the reply aloud. Default: in voice mode. */
+  speak?: boolean;
+  /** In voice mode, listen for the farmer's answer as soon as the reply has been said. */
+  listenAfter?: boolean;
+}
+
 const EXAMPLES = [
   "20 cubic metres of dairy slurry on Church Lane on 15 April",
   "10 t manure on Cross Field today",
@@ -36,6 +45,15 @@ const EXAMPLES = [
 const WELCOME =
   "Tell me what you spread, where and how much, for example: 20 cubic metres of dairy slurry on Church Lane today. " +
   "You can also take a photo of the bill or delivery note. I check it against the rules before anything is saved.";
+
+const VOICE_START = "Tap the microphone and tell me what you spread, where and how much.";
+
+const STATE_LABEL: Record<VoiceState, string> = {
+  idle: "Ready",
+  listening: "Listening",
+  thinking: "Thinking",
+  speaking: "Speaking",
+};
 
 function useAdapters() {
   return useSyncExternalStore(onAdaptersChange, adapters);
@@ -67,7 +85,11 @@ function CameraIcon() {
   );
 }
 
-/** Chat and voice: the farmer says what he did, the helper checks it and asks before saving. */
+/**
+ * Chat and voice: the farmer says what he did, the helper checks it and asks before saving.
+ * In voice mode it is a conversation: the helper answers aloud and, when it has asked
+ * something, listens for the answer by itself.
+ */
 export function Assistant({ notify }: { notify: (text: string) => void }) {
   const state = useStore();
   const { parser, input, output } = useAdapters();
@@ -79,6 +101,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
   /** The farmer's messages about the record in progress, so a reply like "Church Lane" keeps its context. */
   const [notes, setNotes] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const [voiceError, setVoiceError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,11 +110,23 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
   const nextId = useRef(1);
   const stopListening = useRef<(() => void) | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
+  // A spoken reply ends after later renders, so it reaches the latest state through these.
+  const modeRef = useRef<Mode>(mode);
+  const openRef = useRef(open);
+  const speechRun = useRef(0);
+  const handleRef = useRef<(raw: string) => Promise<void>>(async () => {});
+  const listenRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     logRef.current?.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages]);
-  useEffect(() => () => stopListening.current?.(), []);
+  useEffect(
+    () => () => {
+      stopListening.current?.();
+      speechRun.current += 1;
+    },
+    [],
+  );
 
   const fieldName = (id: string) => state.fields.find((f) => f.id === id)?.name ?? id;
   const describe = (e: Entry) => {
@@ -99,9 +134,52 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
     return `${fmt(e.amount)} ${p?.unit} ${p?.short.toLowerCase()} on ${fieldName(e.fieldId)}, ${niceDate(e.appliedDate)}`;
   };
 
-  const say = (reply: string, proposal?: Proposal, speakIt = mode === "voice") => {
+  const stopSpeaking = () => {
+    speechRun.current += 1;
+    output.stop();
+    setSpeaking(false);
+  };
+
+  const say = (reply: string, proposal?: Proposal, opts: SayOptions = {}) => {
     setMessages((m) => [...m, { id: nextId.current++, from: "helper", text: reply, proposal }]);
-    if (speakIt && output.available()) output.speak(reply);
+    const inVoice = modeRef.current === "voice" && openRef.current;
+    const listenNext = () => {
+      if (opts.listenAfter && modeRef.current === "voice" && openRef.current) window.setTimeout(() => listenRef.current(), 250);
+    };
+    if ((opts.speak ?? inVoice) && output.available()) {
+      const run = ++speechRun.current;
+      setSpeaking(true);
+      output.speak(reply, () => {
+        if (run !== speechRun.current) return;
+        setSpeaking(false);
+        listenNext();
+      });
+    } else if (inVoice) {
+      listenNext();
+    }
+  };
+
+  const startListening = () => {
+    if (stopListening.current) return;
+    stopSpeaking();
+    setVoiceError("");
+    setHeard("");
+    setListening(true);
+    let ended = false;
+    const stop = input.listen({
+      onPartial: setHeard,
+      onFinal: (t) => {
+        setHeard("");
+        void handleRef.current(t);
+      },
+      onError: setVoiceError,
+      onEnd: () => {
+        ended = true;
+        setListening(false);
+        stopListening.current = null;
+      },
+    });
+    if (!ended) stopListening.current = stop;
   };
 
   const openProposal = () => [...messages].reverse().find((m) => m.proposal?.open)?.proposal ?? null;
@@ -130,23 +208,32 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
    * Answers what was read: asks about what is unclear or missing, or proposes the record
    * with the rules' verdict. `entryNotes` are the farmer's messages about this record.
    */
-  const respond = (result: ParseResult, entryNotes: string[], lead = "", speakIt = mode === "voice") => {
+  const respond = (result: ParseResult, entryNotes: string[], lead = "", speak?: boolean) => {
     const d = result.draft;
     const start = lead ? `${lead} ` : "";
     setNotes(entryNotes);
+    // A day filled in because none was said is not carried into the next question:
+    // it is asked for (voice) or noted again (chat) once the rest is known.
+    const known = { ...d };
+    if (result.dayGuessed) delete known.appliedDate;
 
     if (result.questions.length) {
-      setPending(d);
-      return say(`${start}${result.questions.join(" ")}`, undefined, speakIt);
+      setPending(known);
+      return say(`${start}${result.questions.join(" ")}`, undefined, { speak, listenAfter: true });
     }
     if (result.missing.length) {
-      setPending(d);
+      setPending(known);
       const asks = {
         field: "Which field was it?",
         product: "Which fertilizer: CAN, dairy slurry, bull slurry or cattle manure?",
         amount: `How much${d.productId ? ` in ${productOf(d.productId)?.unit}` : ""}?`,
       };
-      return say(`${start}${result.missing.map((m) => asks[m]).join(" ")}`, undefined, speakIt);
+      return say(`${start}${result.missing.map((m) => asks[m]).join(" ")}`, undefined, { speak, listenAfter: true });
+    }
+    // Spoken notes often leave out the day; ask rather than quietly take today.
+    if (modeRef.current === "voice" && result.dayGuessed) {
+      setPending(known);
+      return say(`${start}On which day did you spread it? Say today, yesterday or a date.`, undefined, { speak, listenAfter: true });
     }
 
     const entry: Entry = {
@@ -164,12 +251,12 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
     if (check.status === "block") {
       setNotes([]);
       const reason = check.findings.find((f) => f.level === "block")?.message ?? "";
-      return say(`${start}Not allowed: ${reason} Nothing is ${plan ? "planned" : "saved"}.${assumed}`, { entry, plan, check, open: false }, speakIt);
+      return say(`${start}Not allowed: ${reason} Nothing is ${plan ? "planned" : "saved"}.${assumed}`, { entry, plan, check, open: false }, { speak });
     }
     const warning = check.findings.find((f) => f.level === "warn");
     const head = `${plan ? "Plan" : "Record"} ${describe(entry)}: ${fmt(check.nPerHa ?? 0)} kg N per hectare.`;
     const tail = warning ? ` Allowed, with a warning: ${warning.message}` : " Allowed.";
-    say(`${start}${head}${tail}${assumed} ${plan ? "Plan it?" : "Save it?"}`, { entry, plan, check, open: true }, speakIt);
+    say(`${start}${head}${tail}${assumed} ${plan ? "Plan it?" : "Save it?"}`, { entry, plan, check, open: true }, { speak, listenAfter: true });
   };
 
   const handle = async (raw: string) => {
@@ -191,7 +278,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
       }
       closeProposals();
     } else if (readConfirmation(said) && said.split(/\s+/).length <= 3) {
-      return say("There is nothing waiting to be saved. Tell me what you spread, where and how much.");
+      return say("There is nothing waiting to be saved. Tell me what you spread, where and how much.", undefined, { listenAfter: true });
     }
 
     setBusyText("Reading the note");
@@ -209,12 +296,39 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
     }
   };
 
+  // The latest versions, for a spoken reply that ends or a sentence heard after later renders.
+  useEffect(() => {
+    handleRef.current = handle;
+    listenRef.current = startListening;
+    modeRef.current = mode;
+    openRef.current = open;
+  });
+
+  const switchMode = (m: Mode) => {
+    modeRef.current = m;
+    if (m === "chat") stopListening.current?.();
+    stopSpeaking();
+    setMode(m);
+  };
+
+  const openAs = (m: Mode) => {
+    openRef.current = true;
+    switchMode(m);
+    setOpen(true);
+  };
+
+  const close = () => {
+    openRef.current = false;
+    stopListening.current?.();
+    stopSpeaking();
+    setOpen(false);
+  };
+
   /** A photo of a bill, delivery note or handwritten record starts a new record. */
   const handlePhoto = async (file: File) => {
     if (busy) return;
     const image = URL.createObjectURL(file);
-    switchMode("chat");
-    setOpen(true);
+    openAs("chat");
     closeProposals();
     setMessages((m) => [...m, { id: nextId.current++, from: "farmer", text: "Photo of a record", image }]);
     setBusyText("Reading the photo");
@@ -227,43 +341,46 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
       setPending({});
       setNotes([]);
       const why = error instanceof Error ? error.message : String(error);
-      say(`${why} Type or say what is on the photo and I'll check it against the rules.`, undefined, false);
+      say(`${why} Type or say what is on the photo and I'll check it against the rules.`, undefined, { speak: false });
     } finally {
       setBusy(false);
     }
   };
 
-  const toggleListening = () => {
+  /** The big microphone: talk, stop listening, or interrupt the reply to answer at once. */
+  const tapMic = () => {
+    output.prepare?.();
     if (listening) {
       stopListening.current?.();
       return;
     }
-    output.stop();
-    setVoiceError("");
-    setHeard("");
-    setListening(true);
-    stopListening.current = input.listen({
-      onPartial: setHeard,
-      onFinal: (t) => {
-        setHeard("");
-        void handle(t);
-      },
-      onError: setVoiceError,
-      onEnd: () => {
-        setListening(false);
-        stopListening.current = null;
-      },
-    });
-  };
-
-  const switchMode = (m: Mode) => {
-    if (m === "chat") stopListening.current?.();
-    output.stop();
-    setMode(m);
+    if (busy) return;
+    startListening();
   };
 
   const voiceReady = input.available();
   const waiting = openProposal();
+  const voiceState: VoiceState = listening ? "listening" : busy ? "thinking" : speaking ? "speaking" : "idle";
+  const lastFrom = (from: Message["from"]) => [...messages].reverse().find((m) => m.from === from)?.text ?? "";
+  const talked = messages.some((m) => m.from === "farmer");
+  const helperLine = voiceState === "thinking" ? "" : talked ? lastFrom("helper") : VOICE_START;
+  const farmerLine =
+    voiceState === "listening" ? heard || "Go ahead, I'm listening." : voiceState === "thinking" ? lastFrom("farmer") : voiceError;
+  const hint = !voiceReady
+    ? "Voice input needs Chrome or Edge. Switch to Chat to type instead."
+    : voiceState === "listening"
+      ? "Tap to stop listening."
+      : voiceState === "thinking"
+        ? "Checking what you said against the rules."
+        : voiceState === "speaking"
+          ? "Tap to answer straight away."
+          : waiting
+            ? "Tap and say yes to save, or no to cancel."
+            : notes.length
+              ? "Tap to answer."
+              : "Tap to talk.";
+  const micLabel =
+    voiceState === "listening" ? "Stop listening" : voiceState === "speaking" ? "Interrupt and answer" : voiceState === "thinking" ? "Thinking" : "Talk";
 
   return (
     <>
@@ -284,12 +401,20 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
           <button type="button" className="dock-btn" aria-label="Take a photo of a bill or record" title="Camera" onClick={() => cameraRef.current?.click()}>
             <CameraIcon />
           </button>
-          <button type="button" className="dock-btn" aria-label="Speak to the assistant" title="Voice"
-            onClick={() => { switchMode("voice"); setOpen(true); }}>
+          <button
+            type="button"
+            className="dock-btn"
+            aria-label="Speak to the assistant"
+            title="Voice"
+            onClick={() => {
+              output.prepare?.();
+              openAs("voice");
+              if (voiceReady) startListening();
+            }}
+          >
             <MicIcon />
           </button>
-          <button type="button" className="dock-btn" aria-label="Chat with the assistant" title="Chat"
-            onClick={() => { switchMode("chat"); setOpen(true); }}>
+          <button type="button" className="dock-btn" aria-label="Chat with the assistant" title="Chat" onClick={() => openAs("chat")}>
             <ChatIcon />
           </button>
         </div>
@@ -306,15 +431,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
               Voice
             </button>
           </div>
-          <button
-            type="button"
-            className="text"
-            onClick={() => {
-              stopListening.current?.();
-              output.stop();
-              setOpen(false);
-            }}
-          >
+          <button type="button" className="text" onClick={close}>
             Close
           </button>
         </div>
@@ -339,7 +456,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
                           closeProposals();
                           setPending({});
                           setNotes([]);
-                          say("Cancelled. Nothing was saved.", undefined, false);
+                          say("Cancelled. Nothing was saved.", undefined, { speak: false });
                         }}
                       >
                         Cancel
@@ -381,24 +498,21 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
             </div>
           </form>
         ) : (
-          <div className="as-voice">
+          <div className={`as-voice ${voiceState}`}>
+            <p className="as-state" aria-live="polite">{STATE_LABEL[voiceState]}</p>
+            <p className="as-said">{helperLine}</p>
+            <p className="as-heard" aria-live="polite">{farmerLine}</p>
             <button
               type="button"
-              className={`mic${listening ? " live" : ""}`}
-              onClick={toggleListening}
-              disabled={!voiceReady}
+              className={`mic ${voiceState}${listening ? " live" : ""}`}
+              onClick={tapMic}
+              disabled={!voiceReady || voiceState === "thinking"}
               aria-pressed={listening}
+              aria-label={micLabel}
             >
               <MicIcon />
-              <span className="sr-only">{listening ? "Stop listening" : "Start listening"}</span>
             </button>
-            <p className="as-heard" aria-live="polite">
-              {!voiceReady
-                ? "Voice input needs Chrome or Edge. Switch to Chat to type instead."
-                : listening
-                  ? heard || "Listening…"
-                  : voiceError || (waiting ? "Tap and say yes to save, or no to cancel." : "Tap the microphone and say what you spread.")}
-            </p>
+            <p className="hint">{hint}</p>
             <p className="hint">
               Speech: {input.name}. Replies read aloud: {output.available() ? output.name : "not available in this browser"}.
             </p>

@@ -5,6 +5,7 @@ import { selfTest } from "./self-test.mjs";
 import { ruleTests } from "./rule-tests.mjs";
 import { parserTests } from "./parser-tests.mjs";
 import { readerTests } from "./reader-tests.mjs";
+import { voiceTests } from "./voice-tests.mjs";
 import { appTests } from "./app-tests.mjs";
 import { slopScan } from "./slop-scan.mjs";
 
@@ -41,6 +42,7 @@ export async function runAll() {
   if (!(await counted("Legal rules", ruleTests, lines))) ok = false;
   if (!(await counted("Note reader", parserTests, lines))) ok = false;
   if (!(await counted("Claude reader", readerTests, lines))) ok = false;
+  if (!(await counted("Voice", voiceTests, lines))) ok = false;
   if (!(await counted("App install", appTests, lines))) ok = false;
 
   const scan = await safely("Slop scan", slopScan, lines);

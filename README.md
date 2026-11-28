@@ -95,6 +95,7 @@ iPhone the installed app keeps its own records, separate from Safari's.
 | --- | --- | --- |
 | Legal rules | `checks/rule-tests.mjs` | The rules give the answer the law gives, each with its source. |
 | Note reader | `checks/parser-tests.mjs` | The assistant takes only what was clearly said and never guesses a field. |
+| Voice | `checks/voice-tests.mjs` | Replies read aloud sound right (units, dates), and a note without a day is flagged, so voice mode asks for it. |
 | Claude reader | `checks/reader-tests.mjs` | Only answers that fit the farm get through, a bill's date is never the spreading day, and the server keeps its key and serves only the dashboard. Never calls Claude. |
 | App install | `checks/app-tests.mjs` | The manifest and icons are valid, so the app stays installable. |
 | Slop scan | `checks/slop-scan.mjs` | No filler, leftovers or unfinished markers in what the farmer sees. |

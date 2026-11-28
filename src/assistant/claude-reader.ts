@@ -80,8 +80,10 @@ export function toReading(reply: unknown, ctx: ParseContext, previous: Draft, ki
   }
 
   if (isDate(r.appliedDate)) draft.appliedDate = r.appliedDate;
+  let dayGuessed = false;
   if (!draft.appliedDate && kind === "note") {
     draft.appliedDate = ctx.today;
+    dayGuessed = true;
     assumptions.push("No day was mentioned, so today is used.");
   }
 
@@ -101,7 +103,7 @@ export function toReading(reply: unknown, ctx: ParseContext, previous: Draft, ki
 
   const summary = typeof r.summary === "string" ? r.summary.trim().slice(0, 400) : "";
   const plan = r.plan === true || (draft.appliedDate ?? "") > ctx.today;
-  return { draft, missing, plan, questions, assumptions, summary };
+  return { draft, missing, plan, questions, assumptions, summary, dayGuessed };
 }
 
 // ---------- talking to the server ----------

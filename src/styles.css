@@ -349,9 +349,36 @@ tbody tr:hover { background: var(--accent-tint); }
 .mic svg { width: 34px; height: 34px; }
 .mic.live { background: var(--accent); color: var(--ink); box-shadow: 0 0 0 6px var(--accent-tint), 0 0 0 7px var(--ink); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 12px var(--accent-tint), 0 0 0 13px var(--ink); } }
-.as-heard { margin: 0; min-height: 3rem; font-size: 1.02rem; font-weight: 600; max-width: 22rem; }
+.as-heard { margin: 0; min-height: 1.5rem; font-size: 0.98rem; font-weight: 500; color: var(--body); max-width: 24rem; }
 .as-engine { margin: 0; padding: 0.4rem 1.2rem 0.9rem; font-size: 0.78rem; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .mic.live { animation: none; } }
+
+/* Voice mode as a conversation: what state it is in, what the helper said, what it heard */
+.as-state {
+  margin: 0; display: inline-flex; align-items: center; gap: 0.45rem;
+  font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+}
+.as-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); }
+.as-voice.listening .as-state, .as-voice.thinking .as-state, .as-voice.speaking .as-state { color: var(--ink); }
+.as-voice.listening .as-state::before { background: var(--accent); animation: blink 1s ease-in-out infinite; }
+.as-voice.thinking .as-state::before { background: var(--accent); animation: blink 0.6s ease-in-out infinite; }
+.as-voice.speaking .as-state::before { background: var(--accent); }
+.as-said {
+  margin: 0; max-width: 24rem; font-size: 1.12rem; font-weight: 600; line-height: 1.4; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+.as-said:empty { display: none; }
+.as-voice.listening .as-heard, .as-voice.thinking .as-heard { font-style: italic; }
+.mic { position: relative; }
+.mic:disabled { opacity: 1; cursor: progress; }
+.mic::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 3px solid transparent; pointer-events: none; }
+.mic.thinking::after { border-top-color: var(--accent); border-right-color: var(--accent); animation: spin 0.9s linear infinite; }
+.mic.speaking::after { border-color: var(--accent); animation: ripple 1.3s ease-out infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes ripple { from { transform: scale(0.92); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mic.live, .mic::after, .as-state::before { animation: none !important; }
+}
 @media print { .assistant, .assistant-fab { display: none; } }
 
 /* ==========================================================================

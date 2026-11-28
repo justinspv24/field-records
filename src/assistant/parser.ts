@@ -30,6 +30,8 @@ export interface ParseResult {
   questions: string[];
   /** Short notes on what was assumed, shown to the farmer. */
   assumptions: string[];
+  /** True when no day was said and today was filled in. */
+  dayGuessed?: boolean;
 }
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -114,7 +116,7 @@ export function toProductUnit(value: number, unit: Unit | null, product: Product
 }
 
 /** `noYear`: a day and month were said without a year, so a plan may mean next year. */
-function findDate(text: string, today: string): { date?: string; note?: string; noYear?: boolean } {
+function findDate(text: string, today: string): { date?: string; note?: string; noYear?: boolean; guessed?: boolean } {
   const year = Number(today.slice(0, 4));
   if (/\bday before yesterday\b/.test(text)) return { date: addDays(today, -2) };
   if (/\byesterday\b/.test(text)) return { date: addDays(today, -1) };
@@ -153,7 +155,7 @@ function findDate(text: string, today: string): { date?: string; note?: string; 
     const back = ((now - target + 7) % 7) || (wd[1] === "last " ? 7 : 0);
     return { date: addDays(today, -back) };
   }
-  return { date: today, note: "No day was mentioned, so today is used." };
+  return { date: today, note: "No day was mentioned, so today is used.", guessed: true };
 }
 
 /** Reads one note. `previous` carries what earlier messages in the same conversation said. */
@@ -185,8 +187,10 @@ export function parseNote(text: string, ctx: ParseContext, previous: Draft = {})
 
   const mentionsDate = /\b(?:today|yesterday|tomorrow|ago|morning|afternoon|now|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d{4}-\d{2}-\d{2}|\b\d{1,2}\.\d{1,2}\.|\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/.test(t);
   const wantsPlan = /\bplan\b|\bschedule\b|\bremind\b|\bnext\b|\btomorrow\b/.test(t);
+  let dayGuessed = false;
   if (mentionsDate || !draft.appliedDate) {
     const d = findDate(t, ctx.today);
+    dayGuessed = d.guessed === true;
     if (d.date && d.noYear && wantsPlan && d.date < ctx.today) {
       // "Plan ... on 10 February" in November means next February.
       d.date = `${Number(d.date.slice(0, 4)) + 1}${d.date.slice(4)}`;
@@ -201,7 +205,7 @@ export function parseNote(text: string, ctx: ParseContext, previous: Draft = {})
   if (draft.amount === undefined && !questions.some((q) => q.includes("How many"))) missing.push("amount");
 
   const plan = wantsPlan || (draft.appliedDate ?? "") > ctx.today;
-  return { draft, missing, plan, questions, assumptions };
+  return { draft, missing, plan, questions, assumptions, dayGuessed };
 }
 
 /** "yes" / "save it" / "no" / "cancel": answers to a confirmation question. */
