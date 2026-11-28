@@ -64,6 +64,7 @@ export function App() {
   const go = (id: TabId) => {
     setTab(id);
     window.history.replaceState(null, "", `#${id}`);
+    window.scrollTo({ top: 0 });
   };
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
@@ -81,39 +82,12 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="masthead">
+      <header className="top">
+        <img className="brand-icon" src="/favicon.svg" alt="" width="36" height="36" />
         <div className="brand">
-          <h1>Field records</h1>
-          <p>
-            {FARM.name}, {FARM.place}. {fmt(area)} ha in {state.fields.length} fields.
-          </p>
-          <InstallApp />
+          <h1 className="app-name">Azoterra</h1>
+          <p className="farm-name">{FARM.name}, {FARM.place}</p>
         </div>
-        <div className="gauge" title="Organic nitrogen spread this year, as a farm average, against the legal limit">
-          <div className="gauge-label">
-            <span>Organic N this year</span>
-            <strong>{fmt(organicNPerHa)} <small>of {RULES.ORGANIC_N_CAP_PER_HA} kg/ha</small></strong>
-          </div>
-          <div className="gauge-track" role="meter" aria-valuemin={0} aria-valuemax={RULES.ORGANIC_N_CAP_PER_HA} aria-valuenow={Math.round(organicNPerHa)}>
-            <span style={{ width: `${gauge}%` }} />
-          </div>
-        </div>
-      </header>
-
-      <nav className="tabs" role="tablist" aria-label="Sections">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`tab${tab === t.id ? " on" : ""}`}
-            onClick={() => go(t.id)}
-          >
-            {t.label}
-            {t.id === "today" && dueCount > 0 && <span className="badge" aria-label={`${dueCount} due`}>{dueCount}</span>}
-          </button>
-        ))}
         <label className="year-pick">
           <span className="sr-only">Year</span>
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
@@ -122,6 +96,23 @@ export function App() {
             ))}
           </select>
         </label>
+      </header>
+
+      {/* The tab bar floats at the bottom of the screen; it stays here so keyboards reach it first. */}
+      <nav className="nav" role="tablist" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`tab tab-${t.id}${tab === t.id ? " on" : ""}`}
+            onClick={() => go(t.id)}
+          >
+            {t.label}
+            {t.id === "today" && dueCount > 0 && <span className="badge" aria-label={`${dueCount} due`}>{dueCount}</span>}
+          </button>
+        ))}
       </nav>
 
       {FARM.simulated && (
@@ -130,6 +121,18 @@ export function App() {
           Fertilizer contents and legal limits are official Bavarian values.
         </p>
       )}
+      <InstallApp />
+
+      <div className="gauge" title="Organic nitrogen spread this year, as a farm average, against the legal limit">
+        <div className="gauge-label">
+          <span>Organic N this year</span>
+          <strong>{fmt(organicNPerHa)} <small>of {RULES.ORGANIC_N_CAP_PER_HA} kg/ha</small></strong>
+        </div>
+        <div className="gauge-track" role="meter" aria-valuemin={0} aria-valuemax={RULES.ORGANIC_N_CAP_PER_HA} aria-valuenow={Math.round(organicNPerHa)}>
+          <span style={{ width: `${gauge}%` }} />
+        </div>
+        <p className="gauge-foot">{fmt(area)} ha in {state.fields.length} fields</p>
+      </div>
 
       <main>
         {tab === "today" && (

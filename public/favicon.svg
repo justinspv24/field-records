@@ -1,13 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Azoterra">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffd36e"/>
-      <stop offset="1" stop-color="#ff9b7c"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#efe3c8"/>
     </linearGradient>
+    <clipPath id="half"><path d="M202 610 A310 310 0 0 0 822 610 Z"/></clipPath>
   </defs>
-  <rect width="32" height="32" rx="9" fill="url(#g)"/>
-  <line x1="16" y1="24.6" x2="16" y2="14" stroke="#1b1505" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="8.6" y1="24.6" x2="23.4" y2="24.6" stroke="#1b1505" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M16 16.6A6 6 0 0 1 8 11A6 6 0 0 1 16 16.6Z" fill="#1b1505"/>
-  <path d="M16 14A6.8 6.8 0 0 1 25 6.6A6.8 6.8 0 0 1 16 14Z" fill="#1b1505"/>
+  <rect width="1024" height="1024" rx="229" fill="url(#bg)"/>
+  <g clip-path="url(#half)">
+    <rect x="180" y="610" width="680" height="90" fill="#a8713a"/>
+    <rect x="180" y="700" width="680" height="90" fill="#8b5a2b"/>
+    <rect x="180" y="790" width="680" height="160" fill="#5f3b1d"/>
+  </g>
+  <path d="M512 640 C 512 520, 506 430, 512 330" fill="none" stroke="#1f8a3f" stroke-width="34" stroke-linecap="round"/>
+  <g transform="translate(410 420) rotate(-52)">
+    <path d="M0 -125 C 70 -60, 70 60, 0 125 C -70 60, -70 -60, 0 -125 Z" fill="#34c759"/>
+  </g>
+  <g transform="translate(618 360) rotate(52)">
+    <path d="M0 -140 C 78 -66, 78 66, 0 140 C -78 66, -78 -66, 0 -140 Z" fill="#24a148"/>
+  </g>
 </svg>
