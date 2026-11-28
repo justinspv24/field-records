@@ -28,13 +28,19 @@ Live at **https://field-records-mu.vercel.app**: the Vercel project `field-recor
 to this GitHub repository. `vercel.json` holds the build settings, so there is nothing to set in Vercel.
 
 Every push to `main` builds the app and replaces the live version. A push to any other branch
-gets its own preview link instead. Vercel builds the app and the server function in `api/`, but
-it does not run the checks, so run them before you push:
+gets its own preview link instead. Vercel runs every check before it builds
+(`"buildCommand"` in `vercel.json`): when a check is red, the build fails and the version
+that is live stays live. Run the checks yourself before you push, so you see the problem first:
 
 ```
 npm run check   # must say: RESULT: all checks passed
 git push
 ```
+
+GitHub runs the same checks on every push and pull request (**Actions** tab, **Pipeline**).
+That run also compares the legal cases with the version before, which Vercel cannot do
+because it builds without the history. To make Vercel wait for it before a version goes
+live: Vercel > the project > Settings > Deployment Checks, add **Checks** from **Pipeline**.
 
 To put the folder online without pushing: `npx vercel@latest deploy --prod --yes`.
 
@@ -93,13 +99,58 @@ iPhone the installed app keeps its own records, separate from Safari's.
 
 | Check | File | What it proves |
 | --- | --- | --- |
-| Legal rules | `checks/rule-tests.mjs` | The rules give the answer the law gives, each with its source. |
+| Self-test | `checks/self-test.mjs` | The checks can still fail: a checker that allows everything, a moved answer, filler and a key are all caught. |
+| Legal rules | `checks/rule-tests.mjs` | The rules give the answer the law gives for every case in `cases/rule-cases.json`, each with its source. |
+| Confirmed answers | `checks/goalposts.mjs` | No legal answer changed without a new source, and no case vanished without someone agreeing. |
 | Note reader | `checks/parser-tests.mjs` | The assistant takes only what was clearly said and never guesses a field. |
-| Voice | `checks/voice-tests.mjs` | Replies read aloud sound right (units, dates), and a note without a day is flagged, so voice mode asks for it. |
 | Claude reader | `checks/reader-tests.mjs` | Only answers that fit the farm get through, a bill's date is never the spreading day, and the server keeps its key and serves only the dashboard. Never calls Claude. |
+| Voice | `checks/voice-tests.mjs` | Replies read aloud sound right (units, dates), and a note without a day is flagged, so voice mode asks for it. |
 | App install | `checks/app-tests.mjs` | The manifest and icons are valid, so the app stays installable. |
 | Slop scan | `checks/slop-scan.mjs` | No filler, leftovers or unfinished markers in what the farmer sees. |
-| Self-test | `checks/self-test.mjs` | The slop scan can still fail. |
+| Secret scan | `checks/secret-scan.mjs` | No API key or other secret in any file that would be saved to the repository. |
 
-With Claude Code, `.claude/settings.json` runs the checks after every edit and before Claude
-says it is done (`checks/hook.mjs`).
+Where they run:
+
+- **Claude Code:** `.claude/settings.json` runs them after every edit and before Claude says
+  it is done (`checks/hook.mjs`). While a check is red, Claude is sent back to work.
+- **Vercel:** before every build. Red means no new version online.
+- **GitHub:** `.github/workflows/pipeline.yml` on every push and pull request.
+  `.github/workflows/basic-ci.yml` (`tools/basic-ci.mjs`) also checks that JSON is valid,
+  no `.env` file or file over 1 MB is saved, and, on a pull request, that the
+  `pre-pr-review` skill passed for exactly that code (`REVIEW.md`).
+
+### A new legal rule starts as a case
+
+1. Add a case to `cases/rule-cases.json`: the entry, the answer the law gives in `expect`,
+   and the legal source in `source`.
+2. Run `npm run check` and watch it fail: the rules do not know it yet.
+3. Change `src/domain/rules.ts` until every case passes.
+
+When the law changes an answer, change `expect` and `source` together. A case may only go
+if it is listed in `cases/retired.json` with who agreed:
+
+```json
+[{ "name": "the case's exact name", "agreedBy": "Christian, on 12 March 2027" }]
+```
+
+### What the checks refuse
+
+| Line in the output | What it means | What to do |
+| --- | --- | --- |
+| `WRONG` | A case gives a different answer from the one the law gives. | Fix the rules, not the case. |
+| `MOVED` | An answer changed with no new source, or a case vanished. | Put it back, or give the new source or who agreed. |
+| `SLOP` | Filler or an unfinished marker is in what the farmer sees. | Finish the text or remove it. |
+| `SECRET` | A file holds something that looks like a key. | Remove it and make a new key: the old one may be seen. |
+| `BROKEN` | A check was weakened or crashed. | Repair the check. A check that cannot fail proves nothing. |
+
+### When something goes wrong
+
+- **"cases/rule-cases.json is not valid JSON"**: a comma is missing between two cases, or
+  there is one too many after the last one. The message gives the position.
+- **Vercel says the build failed**: open the deployment's build log. The checks print one
+  line per problem, then `RESULT: checks FAILED`. The live version has not changed.
+- **The hook does nothing in Claude Code**: it needs Node.js 22.18 or newer. Run
+  `node --version`, then `npm run check` yourself; Vercel and GitHub run the same checks.
+
+The cases only prove what they cover: a rule with no case is unchecked. The slop scan only
+finds known markers; it does not judge whether the text is good.

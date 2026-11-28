@@ -1,0 +1,44 @@
+name: Pipeline
+
+# Every change runs the checks. Vercel puts the app online by itself and runs the same
+# checks before it builds, so a red version never goes live. This run adds what Vercel
+# cannot do: it compares the legal cases with the version before (Vercel has no history).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history, so the checks can compare the cases with the version before.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install packages
+        run: npm ci --no-audit --no-fund
+      - name: Run every check
+        env:
+          BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          node --version
+          node checks/all.mjs
+      - name: Build the app
+        run: npm run build

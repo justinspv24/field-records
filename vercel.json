@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "npm ci --no-audit --no-fund",
-  "buildCommand": "npm run build",
+  "buildCommand": "node checks/all.mjs && npm run build",
   "outputDirectory": "dist",
   "functions": {
     "api/read.ts": { "maxDuration": 60 }

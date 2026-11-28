@@ -1,5 +1,5 @@
-// Runs every check. This one command is what the Claude Code hook calls, and what you run
-// before you deploy. A check that crashes counts as failed: when in doubt, it is not done.
+// Runs every check. This one command is what the Claude Code hook, the GitHub pipeline and
+// the Vercel build all call, so "it passed on my laptop" and "it went live" mean the same thing. A check that crashes counts as failed: when in doubt, it is not done.
 import { fileURLToPath } from "node:url";
 import { selfTest } from "./self-test.mjs";
 import { ruleTests } from "./rule-tests.mjs";
@@ -8,6 +8,8 @@ import { readerTests } from "./reader-tests.mjs";
 import { voiceTests } from "./voice-tests.mjs";
 import { appTests } from "./app-tests.mjs";
 import { slopScan } from "./slop-scan.mjs";
+import { secretScan } from "./secret-scan.mjs";
+import { goalposts, describe } from "./goalposts.mjs";
 
 async function safely(name, check, lines) {
   try {
@@ -40,6 +42,14 @@ export async function runAll() {
   }
 
   if (!(await counted("Legal rules", ruleTests, lines))) ok = false;
+  const posts = await safely("Confirmed answers", goalposts, lines);
+  if (!posts) ok = false;
+  else {
+    lines.push(describe(posts));
+    lines.push(...posts.problems.map((p) => `  MOVED  ${p}`));
+    if (posts.problems.length > 0) ok = false;
+  }
+
   if (!(await counted("Note reader", parserTests, lines))) ok = false;
   if (!(await counted("Claude reader", readerTests, lines))) ok = false;
   if (!(await counted("Voice", voiceTests, lines))) ok = false;
@@ -51,6 +61,14 @@ export async function runAll() {
     lines.push(`Slop scan: ${scan.files} files read, ${scan.problems.length} problems`);
     lines.push(...scan.problems.map((p) => `  SLOP   ${p}`));
     if (scan.problems.length > 0) ok = false;
+  }
+
+  const secrets = await safely("Secret scan", secretScan, lines);
+  if (!secrets) ok = false;
+  else {
+    lines.push(`Secret scan: ${secrets.files} files read, ${secrets.problems.length} problems`);
+    lines.push(...secrets.problems.map((p) => `  SECRET ${p}`));
+    if (secrets.problems.length > 0) ok = false;
   }
 
   lines.push(ok ? "RESULT: all checks passed" : "RESULT: checks FAILED. Not done yet.");

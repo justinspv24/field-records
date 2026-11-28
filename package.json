@@ -11,6 +11,12 @@
     "preview": "vite preview",
     "app": "npm run build && vite preview --open",
     "check": "node checks/all.mjs",
+    "rules": "node checks/rule-tests.mjs",
+    "goalposts": "node checks/goalposts.mjs",
+    "scan": "node checks/slop-scan.mjs",
+    "secrets": "node checks/secret-scan.mjs",
+    "self-test": "node checks/self-test.mjs",
+    "ci": "node tools/basic-ci.mjs",
     "icons": "node tools/make-icons.mjs"
   },
   "dependencies": {

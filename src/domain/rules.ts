@@ -1,6 +1,6 @@
 // The legal rules for one admin job: recording fertilizer applications under the German
 // Fertilizer Ordinance on an arable farm in Bavaria. Plain code, no AI: the same entry
-// always gets the same answer. Every rule has tests in checks/rule-tests.mjs.
+// always gets the same answer. Every rule has cases in cases/rule-cases.json.
 //
 // Sources:
 //   R1  Record within 2 days of each application. Bavarian agriculture office fact sheets.

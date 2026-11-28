@@ -1,0 +1,266 @@
+[
+  {
+    "name": "Slurry on wheat in April: allowed, 20 m³ x 3.9 kg = 78 kg N, 17.3 kg/ha on 4.5 ha",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "dairy-slurry",
+      "amount": 20,
+      "appliedDate": "2026-04-15",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "ok",
+      "nTotal": 78,
+      "nPerHa": 17.3,
+      "rules": []
+    },
+    "source": "LfL base data 2025, table 5a: dairy slurry 3.9 kg N/m³"
+  },
+  {
+    "name": "190 kg calcium ammonium nitrate = 51.3 kg N",
+    "entry": {
+      "fieldId": "F02",
+      "productId": "can",
+      "amount": 190,
+      "appliedDate": "2026-03-20",
+      "recordedDate": "2026-03-20"
+    },
+    "expect": {
+      "status": "ok",
+      "nTotal": 51.3,
+      "rules": []
+    },
+    "source": "Saxony state agriculture office worked example: 190 kg CAN (27 % N) = 51.3 kg N"
+  },
+  {
+    "name": "Solid manure on 5 December: closed period",
+    "entry": {
+      "fieldId": "F06",
+      "productId": "cattle-manure",
+      "amount": 10,
+      "appliedDate": "2026-12-05",
+      "recordedDate": "2026-12-05"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "R3"
+      ]
+    },
+    "source": "Closed period for solid manure and compost 1 Dec to 15 Jan (Schleswig-Holstein Chamber of Agriculture, ordinance of 2020)"
+  },
+  {
+    "name": "Nitrogen on wheat stubble after harvest: closed period",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2026-08-15",
+      "recordedDate": "2026-08-15"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "R3"
+      ]
+    },
+    "source": "Arable: from harvest of the main crop to 31 January (German Fertilizer Ordinance, Bavarian agriculture office fact sheets)"
+  },
+  {
+    "name": "Rapeseed autumn exception: 8.5 kg N/ha and 4.2 kg ammonium N/ha on 1 September is allowed",
+    "entry": {
+      "fieldId": "F08",
+      "productId": "dairy-slurry",
+      "amount": 10,
+      "appliedDate": "2026-09-01",
+      "recordedDate": "2026-09-01"
+    },
+    "expect": {
+      "status": "ok",
+      "nTotal": 39,
+      "nPerHa": 8.5,
+      "rules": []
+    },
+    "source": "Exception up to 60 kg total N / 30 kg ammonium N (Bamberg agriculture office fact sheet)"
+  },
+  {
+    "name": "Rapeseed autumn exception exceeded: 67.8 kg N/ha is over 60",
+    "entry": {
+      "fieldId": "F08",
+      "productId": "dairy-slurry",
+      "amount": 80,
+      "appliedDate": "2026-09-01",
+      "recordedDate": "2026-09-01"
+    },
+    "expect": {
+      "status": "block",
+      "nPerHa": 67.8,
+      "rules": [
+        "R3"
+      ]
+    },
+    "source": "Exception up to 60 kg total N / 30 kg ammonium N (Bamberg agriculture office fact sheet)"
+  },
+  {
+    "name": "Rapeseed after 1 October: the exception no longer applies",
+    "entry": {
+      "fieldId": "F08",
+      "productId": "dairy-slurry",
+      "amount": 5,
+      "appliedDate": "2026-10-05",
+      "recordedDate": "2026-10-05"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "R3"
+      ]
+    },
+    "source": "Arable closed period (German Fertilizer Ordinance, Bavarian agriculture office fact sheets); exception window until 1 October"
+  },
+  {
+    "name": "Recorded 5 days after spreading: saved with a warning",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2026-04-10",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "warn",
+      "rules": [
+        "R1"
+      ]
+    },
+    "source": "Record no later than two days after each application (Bavarian agriculture office fact sheets)"
+  },
+  {
+    "name": "Unknown field: rejected, no guessing",
+    "entry": {
+      "fieldId": "F99",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2026-04-15",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "INPUT"
+      ]
+    },
+    "source": "Our own rule: the helper never guesses a field"
+  },
+  {
+    "name": "Organic N cap: 8478.6 kg earlier + 78 kg = 171.1 kg/ha on 50 ha, over 170",
+    "entry": {
+      "fieldId": "F05",
+      "productId": "dairy-slurry",
+      "amount": 20,
+      "appliedDate": "2026-04-15",
+      "recordedDate": "2026-04-15"
+    },
+    "records": [
+      {
+        "fieldId": "F04",
+        "productId": "dairy-slurry",
+        "amount": 2174,
+        "appliedDate": "2026-03-01",
+        "recordedDate": "2026-03-01"
+      }
+    ],
+    "expect": {
+      "status": "block",
+      "organicNPerHa": 171.1,
+      "rules": [
+        "R2"
+      ]
+    },
+    "source": "170 kg total N/ha/year from organic fertilizers, farm average (LfL fertilizer ordinance fact sheet)"
+  },
+  {
+    "name": "Nitrogen in January: closed period",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2027-01-15",
+      "recordedDate": "2027-01-15"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "R3"
+      ]
+    },
+    "source": "Arable closed period ends 31 January (German Fertilizer Ordinance, Bavarian agriculture office fact sheets)"
+  },
+  {
+    "name": "Nitrogen on 10 February: allowed again",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2027-02-10",
+      "recordedDate": "2027-02-10"
+    },
+    "expect": {
+      "status": "ok",
+      "nTotal": 27,
+      "rules": []
+    },
+    "source": "Arable closed period ends 31 January (German Fertilizer Ordinance, Bavarian agriculture office fact sheets)"
+  },
+  {
+    "name": "Field without a fertilizer-needs calculation: saved with a warning",
+    "entry": {
+      "fieldId": "F13",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2026-04-15",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "warn",
+      "rules": [
+        "R5"
+      ]
+    },
+    "source": "Needs calculation required above 50 kg N or 30 kg P2O5 per ha and year (LfL)"
+  },
+  {
+    "name": "Spread after it was recorded: rejected",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 100,
+      "appliedDate": "2026-04-16",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "INPUT"
+      ]
+    },
+    "source": "Our own rule: an application cannot be recorded before it happens"
+  },
+  {
+    "name": "Amount of 0: rejected",
+    "entry": {
+      "fieldId": "F01",
+      "productId": "can",
+      "amount": 0,
+      "appliedDate": "2026-04-15",
+      "recordedDate": "2026-04-15"
+    },
+    "expect": {
+      "status": "block",
+      "rules": [
+        "INPUT"
+      ]
+    },
+    "source": "Our own rule: an amount must be above 0"
+  }
+]

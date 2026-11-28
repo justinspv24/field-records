@@ -131,4 +131,4 @@ farmApp.setNoteParser(null); farmApp.setSpeechInput(null); farmApp.setSpeechOutp
 ## Checks
 
 `node checks/all.mjs` must say `RESULT: all checks passed` before you merge into `main`.
-The legal rules are tested in `checks/rule-tests.mjs`.
+The legal rules are tested against the cases in `cases/rule-cases.json` (`checks/rule-tests.mjs`).
