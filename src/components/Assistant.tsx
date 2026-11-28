@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PRODUCTS } from "../domain/farm.ts";
 import type { CheckResult, Entry } from "../domain/rules.ts";
 import { adapters, onAdaptersChange } from "../assistant/adapters.ts";
-import { readConfirmation, type Draft } from "../assistant/parser.ts";
+import { readPhoto } from "../assistant/claude-reader.ts";
+import { readConfirmation, type Draft, type ParseResult } from "../assistant/parser.ts";
 import { fmt, niceDate, productOf } from "../format.ts";
 import { addPlan, preview, submitEntry, today, useStore } from "../state/store.ts";
 import { Verdict } from "./Verdict.tsx";
@@ -34,7 +35,7 @@ const EXAMPLES = [
 
 const WELCOME =
   "Tell me what you spread, where and how much, for example: 20 cubic metres of dairy slurry on Church Lane today. " +
-  "I check it against the rules before anything is saved.";
+  "You can also take a photo of the bill or delivery note. I check it against the rules before anything is saved.";
 
 function useAdapters() {
   return useSyncExternalStore(onAdaptersChange, adapters);
@@ -75,10 +76,13 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
   const [messages, setMessages] = useState<Message[]>([{ id: 0, from: "helper", text: WELCOME }]);
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Draft>({});
+  /** The farmer's messages about the record in progress, so a reply like "Church Lane" keeps its context. */
+  const [notes, setNotes] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState("");
   const [voiceError, setVoiceError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [busyText, setBusyText] = useState("Reading the note");
   const cameraRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
   const stopListening = useRef<(() => void) | null>(null);
@@ -106,6 +110,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
 
   const commit = (p: Proposal) => {
     closeProposals();
+    setNotes([]);
     if (p.plan) {
       addPlan({ fieldId: p.entry.fieldId, productId: p.entry.productId, amount: p.entry.amount, date: p.entry.appliedDate });
       say(`Planned: ${describe(p.entry)}. It is on the Today tab.`);
@@ -119,6 +124,52 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
     }
     say(`Saved: ${describe(p.entry)}.`);
     notify(`Saved: ${describe(p.entry)}`);
+  };
+
+  /**
+   * Answers what was read: asks about what is unclear or missing, or proposes the record
+   * with the rules' verdict. `entryNotes` are the farmer's messages about this record.
+   */
+  const respond = (result: ParseResult, entryNotes: string[], lead = "", speakIt = mode === "voice") => {
+    const d = result.draft;
+    const start = lead ? `${lead} ` : "";
+    setNotes(entryNotes);
+
+    if (result.questions.length) {
+      setPending(d);
+      return say(`${start}${result.questions.join(" ")}`, undefined, speakIt);
+    }
+    if (result.missing.length) {
+      setPending(d);
+      const asks = {
+        field: "Which field was it?",
+        product: "Which fertilizer: CAN, dairy slurry, bull slurry or cattle manure?",
+        amount: `How much${d.productId ? ` in ${productOf(d.productId)?.unit}` : ""}?`,
+      };
+      return say(`${start}${result.missing.map((m) => asks[m]).join(" ")}`, undefined, speakIt);
+    }
+
+    const entry: Entry = {
+      fieldId: d.fieldId!,
+      productId: d.productId!,
+      amount: d.amount!,
+      appliedDate: d.appliedDate ?? today(),
+      recordedDate: today(),
+    };
+    const plan = result.plan || entry.appliedDate > today();
+    const check = preview(plan ? { ...entry, recordedDate: entry.appliedDate } : entry);
+    setPending({});
+
+    const assumed = result.assumptions.length ? ` ${result.assumptions.join(" ")}` : "";
+    if (check.status === "block") {
+      setNotes([]);
+      const reason = check.findings.find((f) => f.level === "block")?.message ?? "";
+      return say(`${start}Not allowed: ${reason} Nothing is ${plan ? "planned" : "saved"}.${assumed}`, { entry, plan, check, open: false }, speakIt);
+    }
+    const warning = check.findings.find((f) => f.level === "warn");
+    const head = `${plan ? "Plan" : "Record"} ${describe(entry)}: ${fmt(check.nPerHa ?? 0)} kg N per hectare.`;
+    const tail = warning ? ` Allowed, with a warning: ${warning.message}` : " Allowed.";
+    say(`${start}${head}${tail}${assumed} ${plan ? "Plan it?" : "Save it?"}`, { entry, plan, check, open: true }, speakIt);
   };
 
   const handle = async (raw: string) => {
@@ -135,6 +186,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
       if (answer === "no" && !/\d|field|slurry|manure|\bcan\b|nitrate/i.test(said.replace(/^\W*\w+/, ""))) {
         closeProposals();
         setPending({});
+        setNotes([]);
         return say("Cancelled. Nothing was saved.");
       }
       closeProposals();
@@ -142,50 +194,40 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
       return say("There is nothing waiting to be saved. Tell me what you spread, where and how much.");
     }
 
+    setBusyText("Reading the note");
     setBusy(true);
     try {
       const base: Draft = waiting
         ? { fieldId: waiting.entry.fieldId, productId: waiting.entry.productId, amount: waiting.entry.amount, appliedDate: waiting.entry.appliedDate }
         : pending;
-      const result = await parser.parse(said, { fields: state.fields, products: PRODUCTS, today: today() }, base);
-      const d = result.draft;
-
-      if (result.questions.length) {
-        setPending(d);
-        return say(result.questions.join(" "));
-      }
-      if (result.missing.length) {
-        setPending(d);
-        const asks = {
-          field: "Which field was it?",
-          product: "Which fertilizer: CAN, dairy slurry, bull slurry or cattle manure?",
-          amount: `How much${d.productId ? ` in ${productOf(d.productId)?.unit}` : ""}?`,
-        };
-        return say(result.missing.map((m) => asks[m]).join(" "));
-      }
-
-      const entry: Entry = {
-        fieldId: d.fieldId!,
-        productId: d.productId!,
-        amount: d.amount!,
-        appliedDate: d.appliedDate ?? today(),
-        recordedDate: today(),
-      };
-      const plan = result.plan || entry.appliedDate > today();
-      const check = preview(plan ? { ...entry, recordedDate: entry.appliedDate } : entry);
-      setPending({});
-
-      const assumed = result.assumptions.length ? ` ${result.assumptions.join(" ")}` : "";
-      if (check.status === "block") {
-        const reason = check.findings.find((f) => f.level === "block")?.message ?? "";
-        return say(`Not allowed: ${reason} Nothing is ${plan ? "planned" : "saved"}.${assumed}`, { entry, plan, check, open: false });
-      }
-      const warning = check.findings.find((f) => f.level === "warn");
-      const head = `${plan ? "Plan" : "Record"} ${describe(entry)}: ${fmt(check.nPerHa ?? 0)} kg N per hectare.`;
-      const tail = warning ? ` Allowed, with a warning: ${warning.message}` : " Allowed.";
-      say(`${head}${tail}${assumed} ${plan ? "Plan it?" : "Save it?"}`, { entry, plan, check, open: true });
+      const result = await parser.parse(said, { fields: state.fields, products: PRODUCTS, today: today() }, base, notes);
+      respond(result, [...notes, said]);
     } catch (error) {
       say(`The note could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** A photo of a bill, delivery note or handwritten record starts a new record. */
+  const handlePhoto = async (file: File) => {
+    if (busy) return;
+    const image = URL.createObjectURL(file);
+    switchMode("chat");
+    setOpen(true);
+    closeProposals();
+    setMessages((m) => [...m, { id: nextId.current++, from: "farmer", text: "Photo of a record", image }]);
+    setBusyText("Reading the photo");
+    setBusy(true);
+    try {
+      const reading = await readPhoto(file, { fields: state.fields, products: PRODUCTS, today: today() });
+      const lead = reading.summary ? `On the photo: ${reading.summary}` : "";
+      respond(reading, reading.summary ? [`Photo of the record: ${reading.summary}`] : [], lead, false);
+    } catch (error) {
+      setPending({});
+      setNotes([]);
+      const why = error instanceof Error ? error.message : String(error);
+      say(`${why} Type or say what is on the photo and I'll check it against the rules.`, undefined, false);
     } finally {
       setBusy(false);
     }
@@ -234,24 +276,12 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (!file) return;
-          const image = URL.createObjectURL(file);
-          switchMode("chat");
-          setOpen(true);
-          setMessages((m) => [
-            ...m,
-            { id: Date.now(), from: "farmer", text: "Photo of a record", image },
-            {
-              id: Date.now() + 1,
-              from: "helper",
-              text: "Got the photo. I can't read photos yet, so type or say what is on it and I'll check it against the rules.",
-            },
-          ]);
+          if (file) void handlePhoto(file);
         }}
       />
       {!open && (
         <div className="assistant-dock" role="group" aria-label="Assistant">
-          <button type="button" className="dock-btn" aria-label="Take a photo of a record" title="Camera" onClick={() => cameraRef.current?.click()}>
+          <button type="button" className="dock-btn" aria-label="Take a photo of a bill or record" title="Camera" onClick={() => cameraRef.current?.click()}>
             <CameraIcon />
           </button>
           <button type="button" className="dock-btn" aria-label="Speak to the assistant" title="Voice"
@@ -307,6 +337,8 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
                         className="ghost small"
                         onClick={() => {
                           closeProposals();
+                          setPending({});
+                          setNotes([]);
                           say("Cancelled. Nothing was saved.", undefined, false);
                         }}
                       >
@@ -318,7 +350,7 @@ export function Assistant({ notify }: { notify: (text: string) => void }) {
               )}
             </li>
           ))}
-          {busy && <li className="msg helper"><p className="as-typing">Reading the note</p></li>}
+          {busy && <li className="msg helper"><p className="as-typing">{busyText}</p></li>}
         </ol>
 
         {mode === "chat" ? (

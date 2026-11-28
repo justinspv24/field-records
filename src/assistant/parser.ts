@@ -79,7 +79,7 @@ function findProduct(text: string, products: Product[]): { product?: Product; qu
   return {};
 }
 
-type Unit = "m3" | "t" | "kg" | "dt";
+export type Unit = "m3" | "t" | "kg" | "dt";
 
 function findAmount(text: string): { value: number; unit: Unit | null } | null {
   const withUnit = text.match(/(\d+(?:\.\d+)?)\s?(m3|t|kg|dt)\b/);
@@ -96,7 +96,7 @@ function findAmount(text: string): { value: number; unit: Unit | null } | null {
 }
 
 /** Converts a spoken amount into the fertilizer's own unit, or explains why it cannot. */
-function toProductUnit(value: number, unit: Unit | null, product: Product): { amount?: number; note?: string; question?: string } {
+export function toProductUnit(value: number, unit: Unit | null, product: Product): { amount?: number; note?: string; question?: string } {
   if (unit === null) return { amount: value, note: `Read "${value}" as ${value} ${product.unit}.` };
   const target = product.unit;
   if (target === "kg") {

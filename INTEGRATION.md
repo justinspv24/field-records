@@ -64,25 +64,35 @@ const result = farmApp.submitEntry({
 
 ## The assistant: chat and voice models
 
-The dashboard has an Assistant drawer (button bottom right) with two modes:
+The dashboard has an Assistant drawer (buttons bottom right) that takes three kinds of input:
 
 - **Chat:** the farmer types a note ("20 m³ dairy slurry on Church Lane on 15 April").
 - **Voice:** the farmer taps the microphone and says it; replies are read aloud.
+- **Camera:** the farmer photographs a bill, delivery note or handwritten record.
 
-Both work today with built-in parts: a rule-based note reader
-(`src/assistant/parser.ts`, tested in `checks/parser-tests.mjs`) and the browser's
-speech recognition and speech synthesis (Chrome or Edge). Your models replace these
-through three interfaces in `src/assistant/adapters.ts`. Everything else stays the same:
-the assistant asks back for anything missing, shows the rule verdict, and saves only after
-the farmer says yes.
+What reads them today:
+
+- Notes (typed or spoken) and photos are read by Claude through the dashboard's server,
+  `api/read.ts`, which holds the API key (`ANTHROPIC_API_KEY`, see the README). The browser
+  side, `src/assistant/claude-reader.ts`, keeps only what fits the farm. Both are tested in
+  `checks/reader-tests.mjs`.
+- Without a connection or a key, notes go to the rule-based reader
+  (`src/assistant/parser.ts`, tested in `checks/parser-tests.mjs`).
+- Speech is the browser's own recognition and synthesis (Chrome or Edge). Claude does not
+  take audio; it reads the text the browser heard.
+
+Your models replace these through three interfaces in `src/assistant/adapters.ts`.
+Everything else stays the same: the assistant asks back for anything missing, shows the rule
+verdict, and saves only after the farmer says yes.
 
 ```ts
 // Chat model: text -> draft. Return what was clearly said; leave the rest out and the
 // assistant asks for it. Never guess a field or a fertilizer.
 farmApp.setNoteParser({
   name: "Team chat model",
-  async parse(text, ctx, previous) {
-    // ctx: { fields, products, today }; previous: what earlier messages already gave
+  async parse(text, ctx, previous, earlier) {
+    // ctx: { fields, products, today }; previous: what earlier messages already gave;
+    // earlier: the farmer's earlier messages about this record, oldest first
     return {
       draft: { fieldId: "F01", productId: "dairy-slurry", amount: 20, appliedDate: "2026-04-15" },
       missing: [],          // any of "field" | "product" | "amount"
@@ -104,7 +114,7 @@ farmApp.setSpeechInput({
 // Voice model, text-to-speech.
 farmApp.setSpeechOutput({ name: "Team voice", available: () => true, speak(text) {}, stop() {} });
 
-// Back to the built-in parts:
+// Back to the defaults (Claude for notes, the browser for speech):
 farmApp.setNoteParser(null); farmApp.setSpeechInput(null); farmApp.setSpeechOutput(null);
 ```
 

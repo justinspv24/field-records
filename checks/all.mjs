@@ -4,12 +4,13 @@ import { fileURLToPath } from "node:url";
 import { selfTest } from "./self-test.mjs";
 import { ruleTests } from "./rule-tests.mjs";
 import { parserTests } from "./parser-tests.mjs";
+import { readerTests } from "./reader-tests.mjs";
 import { appTests } from "./app-tests.mjs";
 import { slopScan } from "./slop-scan.mjs";
 
-function safely(name, check, lines) {
+async function safely(name, check, lines) {
   try {
-    return check();
+    return await check();
   } catch (error) {
     lines.push(`${name}: CRASHED`, `  BROKEN ${error.message}`);
     return null;
@@ -17,19 +18,19 @@ function safely(name, check, lines) {
 }
 
 // For checks that return { passed, total, problems }.
-function counted(name, check, lines) {
-  const result = safely(name, check, lines);
+async function counted(name, check, lines) {
+  const result = await safely(name, check, lines);
   if (!result) return false;
   lines.push(`${name}: ${result.passed} of ${result.total} correct`);
   lines.push(...result.problems.map((p) => `  WRONG  ${p}`));
   return result.problems.length === 0;
 }
 
-export function runAll() {
+export async function runAll() {
   const lines = [];
   let ok = true;
 
-  const self = safely("Self-test", selfTest, lines);
+  const self = await safely("Self-test", selfTest, lines);
   if (!self) ok = false;
   else {
     lines.push(self.problems.length === 0 ? "Self-test: the checks can still fail" : "Self-test: FAILED");
@@ -37,11 +38,12 @@ export function runAll() {
     if (self.problems.length > 0) ok = false;
   }
 
-  if (!counted("Legal rules", ruleTests, lines)) ok = false;
-  if (!counted("Note reader", parserTests, lines)) ok = false;
-  if (!counted("App install", appTests, lines)) ok = false;
+  if (!(await counted("Legal rules", ruleTests, lines))) ok = false;
+  if (!(await counted("Note reader", parserTests, lines))) ok = false;
+  if (!(await counted("Claude reader", readerTests, lines))) ok = false;
+  if (!(await counted("App install", appTests, lines))) ok = false;
 
-  const scan = safely("Slop scan", slopScan, lines);
+  const scan = await safely("Slop scan", slopScan, lines);
   if (!scan) ok = false;
   else {
     lines.push(`Slop scan: ${scan.files} files read, ${scan.problems.length} problems`);
@@ -54,7 +56,7 @@ export function runAll() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = runAll();
+  const result = await runAll();
   console.log(result.report);
   process.exit(result.ok ? 0 : 1);
 }

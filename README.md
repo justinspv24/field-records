@@ -6,6 +6,10 @@ organic N limit, shows which days are allowed, plans applications, and exports t
 field card. It installs as an app and works without signal in the field.
 React + TypeScript; the legal rules are in `src/domain/rules.ts`.
 
+The assistant (bottom right) takes typed or spoken notes and photos of bills, delivery notes
+or handwritten records. Claude reads them into a draft; the rules check it; the farmer
+confirms before anything is saved. See "Reading with Claude" below.
+
 ## Run it on your laptop
 
 You need Node.js 22.18 or newer (`node --version`).
@@ -24,8 +28,8 @@ Live at **https://field-records-mu.vercel.app**: the Vercel project `field-recor
 to this GitHub repository. `vercel.json` holds the build settings, so there is nothing to set in Vercel.
 
 Every push to `main` builds the app and replaces the live version. A push to any other branch
-gets its own preview link instead. Vercel builds the app, but it does not run the checks, so run
-them before you push:
+gets its own preview link instead. Vercel builds the app and the server function in `api/`, but
+it does not run the checks, so run them before you push:
 
 ```
 npm run check   # must say: RESULT: all checks passed
@@ -33,6 +37,35 @@ git push
 ```
 
 To put the folder online without pushing: `npx vercel@latest deploy --prod --yes`.
+
+## Reading with Claude
+
+`api/read.ts` is the only server part. The browser sends it the note (with the farmer's
+earlier messages about the same record) or the photo, shrunk to 2000 px, plus the farm's field
+and fertilizer names. It asks Claude (`claude-opus-5-5`, structured output) and returns the
+answer. `src/assistant/claude-reader.ts` then keeps only what fits the farm: a field and a
+fertilizer from its own lists, a positive amount, a real date. Amounts are converted by our
+own code. A bill's date is never taken as the day it was spread; the assistant asks for the
+field and the day. Nothing is saved until the rules pass and the farmer says yes.
+
+**The API key.** Claude needs an Anthropic API key (it starts with `sk-ant-api03-`; make one
+at console.anthropic.com). It lives only on the server, never in `src/` or the repository:
+
+- **Online:** Vercel > the `field-records` project > Settings > Environment Variables:
+  name `ANTHROPIC_API_KEY`, environment Production. Or, from this folder:
+  `npx vercel env add ANTHROPIC_API_KEY production` (it asks for the value). A new key is
+  used from the next deployment on: the next push to `main`, or Redeploy in Vercel.
+- **On a laptop:** put the line `ANTHROPIC_API_KEY=...` in a file `.env.local` in this folder
+  (it is in `.gitignore`), then `npm run dev` or `npm run app`. Restart after changing it.
+
+Without a key, or without signal, notes are read by the built-in rule parser
+(`src/assistant/parser.ts`) and photos get a message asking the farmer to type or say what is
+on them. The assistant shows which reader is in use.
+
+What goes to Anthropic: the notes, the photos, and the field and fertilizer names. Every
+request costs a little; set a monthly spend limit in the Anthropic console. The endpoint only
+answers the dashboard's own pages, but anyone who opens the app can use it, so a Vercel
+firewall rate limit on `/api/read` is a good idea once the app is shared.
 
 ## Use it as an app
 
@@ -62,6 +95,7 @@ iPhone the installed app keeps its own records, separate from Safari's.
 | --- | --- | --- |
 | Legal rules | `checks/rule-tests.mjs` | The rules give the answer the law gives, each with its source. |
 | Note reader | `checks/parser-tests.mjs` | The assistant takes only what was clearly said and never guesses a field. |
+| Claude reader | `checks/reader-tests.mjs` | Only answers that fit the farm get through, a bill's date is never the spreading day, and the server keeps its key and serves only the dashboard. Never calls Claude. |
 | App install | `checks/app-tests.mjs` | The manifest and icons are valid, so the app stays installable. |
 | Slop scan | `checks/slop-scan.mjs` | No filler, leftovers or unfinished markers in what the farmer sees. |
 | Self-test | `checks/self-test.mjs` | The slop scan can still fail. |

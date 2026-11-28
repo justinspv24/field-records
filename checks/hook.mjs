@@ -17,7 +17,7 @@ try {
 let result;
 try {
   const { runAll } = await import("./all.mjs");
-  result = runAll();
+  result = await runAll();
 } catch (error) {
   result = { ok: false, report: `The checks could not run: ${error.message}\nRESULT: checks FAILED. Not done yet.` };
 }

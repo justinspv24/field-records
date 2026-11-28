@@ -4,6 +4,9 @@
   "installCommand": "npm ci --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/read.ts": { "maxDuration": 60 }
+  },
   "headers": [
     {
       "source": "/sw.js",

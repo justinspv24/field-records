@@ -4,15 +4,18 @@
 //   SpeechInput   microphone -> text      (voice model, speech-to-text)
 //   SpeechOutput  text -> spoken reply    (voice model, text-to-speech)
 //
-// Each has a built-in default that works today: the rule-based parser in parser.ts and the
-// browser's own speech recognition and speech synthesis (Chrome and Edge). Register a
-// replacement with farmApp.setNoteParser / setSpeechInput / setSpeechOutput (see
-// INTEGRATION.md). Whatever produces the draft, the legal rule checks decide what is saved.
+// The defaults: notes are read by Claude through the dashboard's server (claude-reader.ts),
+// which falls back to the rule-based parser in parser.ts without a connection; speech is
+// the browser's own recognition and synthesis (Chrome and Edge). Register a replacement
+// with farmApp.setNoteParser / setSpeechInput / setSpeechOutput (see INTEGRATION.md).
+// Whatever produces the draft, the legal rule checks decide what is saved.
+import { claudeParser } from "./claude-reader.ts";
 import { parseNote, type Draft, type ParseContext, type ParseResult } from "./parser.ts";
 
 export interface NoteParser {
   name: string;
-  parse(text: string, ctx: ParseContext, previous: Draft): ParseResult | Promise<ParseResult>;
+  /** `earlier`: the farmer's earlier messages about the same record, oldest first. */
+  parse(text: string, ctx: ParseContext, previous: Draft, earlier?: string[]): ParseResult | Promise<ParseResult>;
 }
 
 export interface ListenHandlers {
@@ -123,7 +126,11 @@ export const browserSpeechOutput: SpeechOutput = {
 
 // ---------- registry ----------
 
-const active = { parser: ruleParser, input: browserSpeechInput, output: browserSpeechOutput };
+const active: { parser: NoteParser; input: SpeechInput; output: SpeechOutput } = {
+  parser: claudeParser,
+  input: browserSpeechInput,
+  output: browserSpeechOutput,
+};
 const listeners = new Set<() => void>();
 
 export const adapters = () => active;
@@ -136,7 +143,7 @@ function changed() {
 }
 
 export function setNoteParser(p: NoteParser | null): void {
-  active.parser = p ?? ruleParser;
+  active.parser = p ?? claudeParser;
   changed();
 }
 export function setSpeechInput(s: SpeechInput | null): void {
