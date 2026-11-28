@@ -1,0 +1,26 @@
+{
+  "name": "Field records",
+  "short_name": "Fields",
+  "description": "Fertilizer records for the farm: record a spreading, see which days are allowed, and keep the official field card.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f4f3ee",
+  "theme_color": "#f4f3ee",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Record an application", "short_name": "Record", "url": "./#today" },
+    { "name": "Fields", "url": "./#fields" },
+    { "name": "Records", "url": "./#records" },
+    { "name": "Report", "url": "./#report" }
+  ]
+}
