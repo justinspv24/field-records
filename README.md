@@ -20,19 +20,19 @@ How the map and the voice input plug in: see `INTEGRATION.md`.
 
 ## Online (Vercel)
 
-Live at **https://field-records-mu.vercel.app**: the Vercel project `field-records`.
-`vercel.json` holds the build settings, so there is nothing to set in Vercel.
+Live at **https://field-records-mu.vercel.app**: the Vercel project `field-records`, connected
+to this GitHub repository. `vercel.json` holds the build settings, so there is nothing to set in Vercel.
 
-To put a new version online, from this folder:
+Every push to `main` builds the app and replaces the live version. A push to any other branch
+gets its own preview link instead. Vercel builds the app, but it does not run the checks, so run
+them before you push:
 
 ```
-npm run check                          # must say: RESULT: all checks passed
-npx vercel@latest deploy --prod --yes  # builds on Vercel and replaces the live version
+npm run check   # must say: RESULT: all checks passed
+git push
 ```
 
-Vercel builds the app, but it does not run the checks, so always run them first. A push to
-GitHub does not deploy by itself: Vercel's GitHub app cannot see this private repository yet.
-To deploy on every push, give the Vercel GitHub app access to it, then run `npx vercel git connect`.
+To put the folder online without pushing: `npx vercel@latest deploy --prod --yes`.
 
 ## Use it as an app
 
