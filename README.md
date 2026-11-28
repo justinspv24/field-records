@@ -18,14 +18,21 @@ npm run check         # must say: RESULT: all checks passed
 
 How the map and the voice input plug in: see `INTEGRATION.md`.
 
-## Put it online (Vercel)
+## Online (Vercel)
 
-`vercel.json` is ready, so there is nothing to set in Vercel.
+Live at **https://field-records-mu.vercel.app**: the Vercel project `field-records`.
+`vercel.json` holds the build settings, so there is nothing to set in Vercel.
 
-1. Put this folder in a GitHub repository.
-2. In Vercel, click **Add New**, then **Project**, and import that repository. Click **Deploy**.
+To put a new version online, from this folder:
 
-Run `npm run check` before you push: Vercel builds the app, but it does not run the checks.
+```
+npm run check                          # must say: RESULT: all checks passed
+npx vercel@latest deploy --prod --yes  # builds on Vercel and replaces the live version
+```
+
+Vercel builds the app, but it does not run the checks, so always run them first. A push to
+GitHub does not deploy by itself: Vercel's GitHub app cannot see this private repository yet.
+To deploy on every push, give the Vercel GitHub app access to it, then run `npx vercel git connect`.
 
 ## Use it as an app
 
